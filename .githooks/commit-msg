@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Sensor: block AI-attribution traces in the commit MESSAGE.
+#
+# This hook keeps its OWN copy of the pattern and does NOT source lib.sh on purpose:
+# if you point a GLOBAL core.hooksPath here, it runs in every repo. Sourcing a file
+# from one specific repo would lock commits everywhere the moment that repo moved or
+# was deleted. A guard whose own failure blocks all commits is worse than a missed
+# trailer — so this hook is standalone and fail-open on unexpected errors.
+#
+# If you change the pattern, mirror it in scripts/lib.sh:attribution_pattern.
+msg_file="$1"
+[ -f "$msg_file" ] || exit 0
+
+ca="Co-Authored""-By"; gw="Generated"" with"; gb="generated"" by"
+ab="Assisted"" by AI"; au="@author"" (claude|ai|gpt|gemini)"
+robot="$(printf '\xf0\x9f\xa4\x96')"   # 🤖 built at runtime so this hook won't match itself
+pattern="${ca}|${gw}|${gb}|${ab}|${robot}|${au}"
+
+if grep -qiE "$pattern" "$msg_file" 2>/dev/null; then
+  echo "commit-msg: AI-attribution trace in the message (see AGENTS.md → Rules)." >&2
+  echo "  remove the co-author/generated-by line and commit again." >&2
+  exit 1
+fi
+exit 0

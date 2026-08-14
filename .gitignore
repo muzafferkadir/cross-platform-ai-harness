@@ -1,0 +1,15 @@
+# secrets — never commit
+.env
+.env.*
+*.key
+*.pem
+
+# os / editor noise
+.DS_Store
+*~
+*.swp
+
+# caches
+__pycache__/
+*.pyc
+node_modules/
