@@ -31,12 +31,34 @@ py() {
   printf 'python3\n'; return 1
 }
 
-# Tool config paths that receive AGENTS.md as a symlink. Edit for your own tools.
+# Tool config paths that receive AGENTS.md as a symlink. Auto-discovered: a tool is
+# included only when its config dir (or CLI) is actually present on this machine, so
+# you don't have to hand-edit a list per host. Extend it two ways:
+#   • add a probe line below for a tool not covered here, or
+#   • export HARNESS_TOOL_LINKS with extra absolute paths (space/newline separated).
 bootstrap_links() {
-  printf '%s\n' \
-    "$HOME/.claude/CLAUDE.md" \
-    "$HOME/.codex/AGENTS.md" \
-    "$HOME/.config/opencode/AGENTS.md"
+  local n=0
+  add() { printf '%s\n' "$1"; n=$((n + 1)); }
+  [ -d "$HOME/.claude" ]          && add "$HOME/.claude/CLAUDE.md"
+  [ -d "$HOME/.codex" ]           && add "$HOME/.codex/AGENTS.md"
+  [ -d "$HOME/.config/opencode" ] && add "$HOME/.config/opencode/AGENTS.md"
+  [ -d "$HOME/.cursor" ]          && add "$HOME/.cursor/AGENTS.md"
+  [ -d "$HOME/.gemini" ]          && add "$HOME/.gemini/AGENTS.md"
+  { [ -d "$HOME/.aider" ] || command -v aider >/dev/null 2>&1; } && add "$HOME/.aider.conf.md"
+  # User-supplied extras (always honored).
+  if [ -n "${HARNESS_TOOL_LINKS:-}" ]; then
+    local p; for p in $HARNESS_TOOL_LINKS; do add "$p"; done
+  fi
+  # Never link nothing silently: if no tool was detected, fall back to the Claude path
+  # so setup.sh still wires up the most common case (and prints it).
+  [ "$n" -eq 0 ] && add "$HOME/.claude/CLAUDE.md"
+}
+
+# Secret-shaped strings (single source of truth for preflight.sh + audit.sh). Format
+# match only, across the common providers. These are regexes, not real keys, so this
+# file never matches itself. Add formats as you adopt new services.
+secret_pattern() {
+  printf '%s' 'sk-[A-Za-z0-9]{32,}|sk-ant-[A-Za-z0-9]{30,}|sk_live_[0-9A-Za-z]{16,}|gh[opsu]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{82}|glpat-[0-9A-Za-z_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[baprs]-[0-9A-Za-z-]{10,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{6,}|://[^/:@[:space:]]+:[^/:@[:space:]]+@|-----BEGIN [A-Z ]*PRIVATE KEY-----'
 }
 
 # AI-attribution pattern (single source of truth). Built from parts so this file

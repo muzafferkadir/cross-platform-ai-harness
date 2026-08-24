@@ -17,6 +17,22 @@ if [ -n "$staged_env" ]; then
   exit 1
 fi
 
+# 0b) secret-shaped strings in ADDED lines (deterministic gate — the format scan that
+#     audit.sh does periodically, applied here at commit time so a stray key can't be
+#     committed or pushed). Placeholder/example lines are ignored.
+added_all="$(git -C "$REPO_DIR" diff --cached --unified=0 | grep '^+' | grep -v '^+++' || true)"
+if [ -n "$added_all" ]; then
+  # Extract the MATCHED token first, then drop placeholder-looking ones. Filtering by
+  # match (not by line) closes the "real key + '# example' on the same line" bypass.
+  staged_secret="$(printf '%s\n' "$added_all" | grep -oE "$(secret_pattern)" \
+    | grep -viE 'example|placeholder|dummy|redacted|changeme|your[-_]?(key|token|secret)|x{4,}' | head -1 || true)"
+  if [ -n "$staged_secret" ]; then
+    echo "preflight: a secret-shaped string is staged — secrets do not go in the repo:" >&2
+    echo "   matched: ${staged_secret:0:12}… (use a secrets manager; keep only placeholders)" >&2
+    exit 1
+  fi
+fi
+
 # 1) attribution traces in ADDED lines only (context lines are fine).
 #    Skip the harness meta-files that legitimately describe the pattern: the docs
 #    that teach the rule, this guard's shared lib, and the message hook. Everything
